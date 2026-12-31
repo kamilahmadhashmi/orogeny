@@ -49,7 +49,7 @@ export const DEFAULT_SIM_PARAMS: SimParams = {
   reposeSlope: 0.042,
   riverInertia: 0.45,
   riverDowncut: 0.55,
-  seaLevel: 0.22,
+  seaLevel: 0.2,
   sunAzimuth: 228,
   sunElevation: 31,
 };

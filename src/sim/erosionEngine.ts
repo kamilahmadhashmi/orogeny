@@ -42,6 +42,7 @@ export class ErosionEngine {
   private readonly dirY: Float32Array;
 
   private rng: () => number;
+  revision = 0;
   private _iteration = 0;
   private _riverCells = 0;
   private _maxFlux = 1;
@@ -75,6 +76,7 @@ export class ErosionEngine {
   }
 
   reset(preset: TerrainPreset, seed: number): void {
+    this.revision++;
     this.rng = createRng(seed);
     generateTerrain(this.size, preset, seed, this.height);
     this.initialHeight.set(this.height);
@@ -92,6 +94,7 @@ export class ErosionEngine {
    * Advances the grid-based hydraulic erosion solver by one step.
    */
   step(params: SimParams): void {
+    this.revision++;
     const size = this.size;
     const h = this.height;
     const w = this.water;
@@ -149,8 +152,10 @@ export class ErosionEngine {
         // Sample terrain height one step downhill
         const sx = x + dx;
         const sy = y + dy;
-        const x0 = Math.floor(sx);
-        const y0 = Math.floor(sy);
+        // At the last row or column use the final valid two-cell stencil.
+        // Its outer weight is 1. Reading past the grid poisons even a zero-weight term.
+        const x0 = Math.min(size - 2, Math.floor(sx));
+        const y0 = Math.min(size - 2, Math.floor(sy));
         const fx = sx - x0;
         const fy = sy - y0;
 
@@ -267,6 +272,7 @@ export class ErosionEngine {
    * proportional to accumulated upstream catchment volume.
    */
   carveRiverNetwork(params: SimParams): { riverCells: number; maxFlux: number } {
+    this.revision++;
     const size = this.size;
     const h = this.height;
     const sea = params.seaLevel;
@@ -424,6 +430,7 @@ export class ErosionEngine {
     radius = 0.085,
     strength = 1.0
   ): void {
+    this.revision++;
     const size = this.size;
     const cx = u * (size - 1);
     const cy = v * (size - 1);
