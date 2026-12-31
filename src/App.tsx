@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { SoundscapeEngine } from './audio/soundscape';
 import { OrogenyViewport, type ViewportHandle } from './scene/OrogenyViewport';
+import { SectionPlot } from './SectionPlot';
+import { prepareTerrain } from './sim/lab';
 import { ErosionEngine } from './sim/erosionEngine';
 import {
   DEFAULT_SIM_PARAMS,
@@ -50,7 +52,7 @@ export function App() {
   );
   const [hudHidden, setHudHidden] = useState<boolean>(false);
   const [audioOn, setAudioOn] = useState<boolean>(false);
-  const [fps, setFps] = useState<number>(60);
+  const [fps, setFps] = useState<number | string>('—');
   const [stats, setStats] = useState<SimStats>({
     iteration: 0,
     totalWater: 0,
@@ -63,9 +65,16 @@ export function App() {
   });
   const [toast, setToast] = useState<string | null>(null);
 
-  const engineRef = useRef<ErosionEngine>(new ErosionEngine(GRID_SIZE, 4219, 'alpine'));
+  const [section, setSection] = useState<number | null>(null);
+  const [engine] = useState(() => {
+    const model = new ErosionEngine(GRID_SIZE, 4219, 'alpine');
+    prepareTerrain(model, DEFAULT_SIM_PARAMS);
+    return model;
+  });
+  const engineRef = useRef(engine);
   const viewportRef = useRef<ViewportHandle | null>(null);
-  const soundRef = useRef<SoundscapeEngine>(new SoundscapeEngine());
+  const [sound] = useState(() => new SoundscapeEngine());
+  const soundRef = useRef(sound);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -74,12 +83,7 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2100);
   }, []);
 
-  // Pre-carve a subtle dendritic river network on first load so frame 1 looks breathtaking
   useEffect(() => {
-    engineRef.current.carveRiverNetwork(DEFAULT_SIM_PARAMS);
-    for (let i = 0; i < 6; i++) {
-      engineRef.current.step(DEFAULT_SIM_PARAMS);
-    }
     setStats(engineRef.current.getStats());
     return () => {
       soundRef.current.dispose();
@@ -92,10 +96,7 @@ export function App() {
       const seaLevel = PRESET_META[nextPreset].defaultSeaLevel;
       const nextParams = { ...params, seaLevel };
       engineRef.current.reset(nextPreset, nextSeed);
-      engineRef.current.carveRiverNetwork(nextParams);
-      for (let i = 0; i < 4; i++) {
-        engineRef.current.step(nextParams);
-      }
+      prepareTerrain(engineRef.current, nextParams);
       setParams(nextParams);
       setStats(engineRef.current.getStats());
       showToast(`${PRESET_META[nextPreset].label} · Seed ${nextSeed}`);
@@ -122,6 +123,7 @@ export function App() {
       return;
     }
     const clean = Math.max(1, Math.min(999999, Math.abs(parsed)));
+    if (clean === seed) { setSeedInput(String(seed)); return; }
     setSeed(clean);
     setSeedInput(String(clean));
     handleReset(preset, clean);
@@ -135,6 +137,7 @@ export function App() {
   }, [params, showToast]);
 
   const handleStep = () => {
+    setRunning(false);
     for (let i = 0; i < 5; i++) {
       engineRef.current.step(params);
     }
@@ -193,6 +196,8 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.key === ' ' && e.target instanceof HTMLButtonElement) return;
       const key = e.key.toLowerCase();
       if (key === ' ') {
         e.preventDefault();
@@ -232,6 +237,7 @@ export function App() {
       <OrogenyViewport
         ref={viewportRef}
         engineRef={engineRef}
+        section={hudHidden || !drawerOpen ? null : section}
         params={params}
         renderMode={renderMode}
         toolMode={toolMode}
@@ -343,6 +349,9 @@ export function App() {
                   ))}
                 </div>
               </section>
+
+              <SectionPlot engine={engine} row={section} select={setSection} sea={params.seaLevel}
+                name={preset + '-' + seed} />
 
               <section className="drawer-section">
                 <span className="section-label">Hydrology &amp; Erosion</span>
