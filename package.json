@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "benchmark": "node scripts/benchmark.mjs",
+    "offline": "npm run build && node scripts/offline.mjs"
   },
   "dependencies": {
     "@types/three": "^0.188.0",

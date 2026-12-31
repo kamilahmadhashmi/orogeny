@@ -1,17 +1,26 @@
 # OROGENY
 
-**Real-time 3D hydraulic erosion, dendritic river-network incision, and alpine terrain laboratory in the browser.**
+**Sculpt a ridge, send rain across it, and measure where the rock disappears.**
 
-OROGENY transforms physical geomorphology algorithms into an interactive, 60 FPS WebGL diorama. Sculpt tectonic ridges, trigger localized cloudbursts, watch sediment dissolve and deposit in real time, and carve full coast-to-peak dendritic river networks across four procedural landform archetypes—all backed by custom GLSL strata shaders and procedural Web Audio soundscapes.
+Orogeny is an interactive terrain simulator built with TypeScript, Three.js and GLSL. It combines a grid-based hydraulic solver with a graph algorithm that traces river networks inland from the coast. Each landscape starts from a reproducible seed.
 
-![OROGENY 3D Geomorphology Laboratory](./docs/orogeny-desktop.png)
+![Alpine terrain with the simulation controls open](docs/orogeny-desktop.png)
 
----
+[Mobile view](docs/orogeny-mobile.png) · [Run locally](#installation--local-development) · [Benchmarks](#performance) · [Algorithm credits](#inspiration)
+
+## Try a one-minute experiment
+
+1. Choose **Alpine Ridge**, enter seed **4219**, pause, then press **G** to reset. The opening terrain includes one river pass and six hydraulic steps.
+2. Open **Elevation profile** under Render Mode. Move the slider to place the gold line across a ridge. The dashed trace shows the generated surface before river carving. The solid trace follows the current surface.
+3. Use **Carve** on the line. Advance five steps at a time and watch the maximum drop change. Switch to **Erosion** to see the change across the landscape.
+4. Choose **Save CSV** to keep all 128 samples from the displayed profile, including the row, iteration and signed height changes.
+
+Elevations are in simulation units. Changes include manual edits and river carving. This is an exploratory model with no calibration to real-world distances, time or sediment yields.
 
 ## Features
 
 - **Hybrid Real-Time Geomorphology Engine (`src/sim/`)**
-  - **Hydraulic Erosion Solver**: Continuous rainfall, gradient-directed flow vectors, velocity-coupled sediment carrying capacity, bedrock dissolution/deposition, bilinear mass advection, evaporation, and thermal angle-of-repose slippage—running inside pre-allocated `Float32Array` buffers with zero per-frame garbage collection.
+  - **Hydraulic Erosion Solver**: Continuous rainfall, gradient-directed flow vectors, velocity-coupled sediment carrying capacity, bedrock dissolution/deposition, bilinear mass advection, evaporation, and thermal angle-of-repose slippage—running inside pre-allocated `Float32Array` buffers.
   - **Priority-Queue River Network Incision**: Coast-to-peak binary min-heap drainage extraction with configurable directional inertia, iterative topological upstream catchment accumulation, and dynamic V-shaped valley downcutting.
 - **Four Procedural Landform Archetypes**
   - `Alpine Ridge` — Domain-warped ridged multifractal peaks and glacial saddles.
@@ -88,12 +97,14 @@ The simulation kernel (`src/sim/`) is completely decoupled from React and Three.
 ```bash
 git clone https://github.com/kamilahmadhashmi/orogeny.git
 cd orogeny
-npm install
+npm ci
 ```
 
 ### Scripts
 
 ```bash
+npm run offline    # Build dist/Orogeny.html for offline use with system fonts
+npm run benchmark  # Measure CPU solver time for all four presets
 npm run dev        # Start Vite dev server
 npm run test       # Run Vitest unit tests
 npm run typecheck  # Type-check with TypeScript
@@ -103,13 +114,20 @@ npm run preview    # Serve production build locally at http://127.0.0.1:4173
 
 ---
 
-## Performance Considerations
+## Performance
 
-- **Zero per-frame simulation allocations**: All hydraulic and drainage buffers are pre-allocated `Float32Array` / `Int32Array` arrays sized once at startup (`128 × 128` grid = 16,384 cells).
-- **Direct GPU texture upload**: Only height (`RGBA Float32`) and hydrology/delta (`RGBA Uint8`) textures are updated per frame—no geometry rebuilding during live erosion.
-- **Integrated-GPU friendly**: DPR capped at `2`, single-pass terrain shader with analytical normals derived directly from the height texture.
+One local run on an AMD Ryzen 7 8840HS using Node.js 22.18.0, seed 4219 and a 128 × 128 grid. Each preset uses its default sea level, the standard opening sequence, 60 warm-up steps and 300 individually timed hydraulic steps.
 
----
+| Preset | Median per step | 95th percentile |
+| --- | ---: | ---: |
+| Alpine Ridge | 1.750 ms | 2.333 ms |
+| Caldera | 1.763 ms | 2.247 ms |
+| Mesa Plateau | 1.938 ms | 2.442 ms |
+| Archipelago | 1.792 ms | 2.358 ms |
+
+Run `npm run benchmark` to repeat. The timer excludes terrain generation, river extraction, texture transfers, rendering and UI work. Use the FPS counter to check browser performance separately.
+
+The simulation targets 60 fixed steps per second and limits catch-up to three steps per frame after a stall. Slow devices can fall behind wall time. Typed arrays are reused during hydraulic steps. The renderer skips terrain uploads when the model is unchanged.
 
 ## Future Roadmap
 
@@ -126,7 +144,7 @@ MIT License — see [LICENSE](./LICENSE).
 
 ---
 
-# INSPIRATION
+## Inspiration
 
 OROGENY is an independently conceived interactive 3D product built in TypeScript, React, Three.js, GLSL, and Web Audio. Its core geomorphological modeling concepts were inspired by:
 
