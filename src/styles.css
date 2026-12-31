@@ -526,3 +526,11 @@ input:focus-visible {
     animation-duration: 0.01ms !important;
   }
 }
+
+.section-toggle { width: 100%; display: flex; justify-content: space-between; }
+.profile { display: grid; gap: 8px; padding-top: 12px; font: 11px/1.5 var(--font-mono); color: var(--ink-secondary); }
+.profile svg { width: 100%; background: #060b1055; border-radius: 6px; }
+.profile b { color: var(--accent-brass); }
+.profile i { color: var(--accent-water); font-style: normal; }
+.profile input { display: block; margin: 8px 0; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-water); outline-offset: 2px; }

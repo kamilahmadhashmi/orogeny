@@ -38,6 +38,7 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDir;
   uniform float uTime;
   uniform int uRenderMode;
+  uniform float uSection;
   uniform sampler2D uDataTex; // R = flux, G = water, B = erosion delta mapped 0..1
 
   varying vec2 vUv;
@@ -186,7 +187,9 @@ export const TERRAIN_FRAGMENT_SHADER = /* glsl */ `
     // ACES-inspired filmic tonemap & sRGB gamma
     color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
     color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
-    gl_FragColor = vec4(color, 1.0);
+    float width = max(fwidth(vUv.y), 0.0001);
+    float line = 1.0 - smoothstep(0.5 * width, 1.5 * width, abs(vUv.y - uSection));
+    gl_FragColor = vec4(mix(color, vec3(1.0, 0.78, 0.4), line), 1.0);
   }
 `;
 

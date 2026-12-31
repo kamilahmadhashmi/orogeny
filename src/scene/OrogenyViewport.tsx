@@ -1,3 +1,4 @@
+import { StepClock } from '../sim/lab';
 import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -27,6 +28,7 @@ export interface ViewportHandle {
 }
 
 interface OrogenyViewportProps {
+  section: number | null;
   engineRef: React.MutableRefObject<ErosionEngine>;
   params: SimParams;
   renderMode: RenderMode;
@@ -154,7 +156,7 @@ function sunDirFromAngles(azimuthDeg: number, elevationDeg: number): THREE.Vecto
 
 export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
   function OrogenyViewport(
-    { engineRef, params, renderMode, toolMode, running, onBrushChange, onFpsUpdate, onTickTelemetry },
+    { engineRef, section, params, renderMode, toolMode, running, onBrushChange, onFpsUpdate, onTickTelemetry },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +164,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
 
     const stateRef = useRef({
       params,
+      section,
       renderMode,
       toolMode,
       running,
@@ -171,6 +174,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
     });
     stateRef.current = {
       params,
+      section,
       renderMode,
       toolMode,
       running,
@@ -315,6 +319,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
           uTexelSize: { value: 1 / size },
           uSeaLevel: { value: stateRef.current.params.seaLevel },
           uSunDir: { value: sunDirFromAngles(stateRef.current.params.sunAzimuth, stateRef.current.params.sunElevation) },
+          uSection: { value: -1 },
           uTime: { value: 0 },
           uRenderMode: { value: RENDER_MODE_INT[stateRef.current.renderMode] },
           uDataTex: { value: dataTex },
@@ -455,6 +460,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
       renderer.domElement.addEventListener('pointermove', onPointerMove);
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
       window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
 
       const handleResize = () => {
         if (!container) return;
@@ -473,12 +479,17 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
       let frameCount = 0;
       let fpsTimer = performance.now();
       let telemetryTimer = performance.now();
-      const clock = new THREE.Clock();
+      let revision = engine.revision;
+      const ticks = new StepClock();
+      const start = performance.now();
+      let previous = start;
 
       const animate = () => {
         rafId = requestAnimationFrame(animate);
-        const dt = Math.min(0.05, clock.getDelta());
-        const elapsed = clock.elapsedTime;
+        const time = performance.now();
+        const steps = ticks.advance((time - previous) / 1000);
+        previous = time;
+        const elapsed = (time - start) / 1000;
         const st = stateRef.current;
 
         // Disable orbit dragging while painting terrain
@@ -500,16 +511,14 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
           ringMat.color.setHex(ringColor);
         }
 
-        // Apply active brush
-        if (isPointerDown && hoverUv && st.toolMode !== 'orbit') {
-          engineRef.current.applyBrush(hoverUv.u, hoverUv.v, st.toolMode, 0.085, 1.0);
+        for (let i = 0; i < steps; i++) {
+          if (isPointerDown && hoverUv && st.toolMode !== 'orbit') {
+            engine.applyBrush(hoverUv.u, hoverUv.v, st.toolMode);
+          }
+          if (st.running) engine.step(st.params);
         }
 
-        // Advance simulation when running
-        if (st.running) {
-          engineRef.current.step(st.params);
-        }
-
+        terrainMat.uniforms.uSection.value = st.section === null ? -1 : st.section / (size - 1);
         // Sync GPU uniforms & height textures
         const sun = sunDirFromAngles(st.params.sunAzimuth, st.params.sunElevation);
         terrainMat.uniforms.uTime.value = elapsed;
@@ -523,8 +532,11 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
         waterMat.uniforms.uSunDir.value.copy(sun);
         waterMesh.position.y = st.params.seaLevel * HEIGHT_SCALE;
 
-        syncTextures();
-        updateSkirtHeights(skirtGeo, engineRef.current.height, size, size - 1);
+        if (revision !== engine.revision) {
+          syncTextures();
+          updateSkirtHeights(skirtGeo, engine.height, size, size - 1);
+          revision = engine.revision;
+        }
 
         renderer.render(scene, camera);
 
@@ -536,7 +548,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
           frameCount = 0;
           fpsTimer = now;
         }
-        if (now - telemetryTimer >= 160 && dt >= 0) {
+        if (now - telemetryTimer >= 160) {
           st.onTickTelemetry();
           telemetryTimer = now;
         }
@@ -548,6 +560,7 @@ export const OrogenyViewport = forwardRef<ViewportHandle, OrogenyViewportProps>(
         cancelAnimationFrame(rafId);
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
         renderer.domElement.removeEventListener('pointermove', onPointerMove);
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
